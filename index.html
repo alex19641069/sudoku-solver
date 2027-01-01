@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>數獨解題室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f4f8;color:#172638;font-family:system-ui,-apple-system,"Microsoft JhengHei",sans-serif}main{max-width:940px;margin:auto;padding:28px 16px}header{margin-bottom:24px}h1{margin:0;font-size:clamp(30px,5vw,44px);letter-spacing:.08em}p{line-height:1.65;color:#526579}header p{margin:6px 0}.layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:24px;align-items:start}.panel{background:white;border-radius:20px;padding:clamp(12px,3vw,25px);box-shadow:0 8px 32px #1934510c}.grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));border:3px solid #22354b;aspect-ratio:1;width:100%;overflow:hidden}.cell{min-width:0;width:100%;height:100%;border:0;border-right:1px solid #c0c9d3;border-bottom:1px solid #c0c9d3;text-align:center;font:600 clamp(18px,5vw,29px) system-ui;color:#17212b;background:#fff;padding:0;border-radius:0;outline-offset:-3px;appearance:none}.cell.shade{background:#edf3f8}.cell.right{border-right:3px solid #22354b}.cell.bottom{border-bottom:3px solid #22354b}.cell.lastcol{border-right:0}.cell.lastrow{border-bottom:0}.cell.answer{color:#c52232}.cell.bad{background:#ffd7da}.cell:focus{outline:3px solid #2a83bf;background:#d9edff}.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:14px 0 0;color:#4c5969}.red{color:#c52232}h2{font-size:20px;margin:0 0 12px}.buttons{display:grid;gap:10px}button{border:1px solid #cbd6e2;background:#fff;color:#203348;padding:13px 10px;font:600 16px inherit;font-size:16px;font-weight:600;border-radius:10px;cursor:pointer}button.primary{background:#175b93;color:#fff;border-color:#175b93}button:hover{filter:brightness(.96)}button:focus-visible{outline:3px solid #5b9de2}#status{margin:16px 0 0;background:#edf3f8;border-radius:10px;padding:12px;min-height:52px;line-height:1.6;font-size:15px}#status[data-kind="error"]{background:#ffe4e7;color:#92212e}#status[data-kind="ok"]{background:#e1f4ea;color:#175836}.note{font-size:14px}footer{font-size:12px;color:#60748b;text-align:center;margin:24px 0}@media(max-width:670px){main{padding:18px 12px}.layout{grid-template-columns:1fr;gap:14px}.buttons{grid-template-columns:1fr 1fr}}
+</style>
+</head><body><main><header><h1>數獨解題室</h1><p>輸入題目，找出答案並驗證唯一解。</p></header>
+<div class="layout"><section class="panel" aria-label="數獨棋盤"><div class="grid" id="grid"></div><div class="legend"><span>● 黑色：題目</span><span class="red">● 紅色：解答</span></div></section>
+<section class="panel"><h2>解題工具</h2><div class="buttons"><button class="primary" id="solve">自動解題</button><button id="check">驗證唯一解</button><button id="sample">載入範例</button><button id="reset">清除答案</button><button id="clear">清空題目</button></div><div id="status" role="status" aria-live="polite">請輸入 1～9，空格留白。</div><p class="note">每一列、行及 3×3 宮都必須包含 1～9，且不得重複。輸入新數字時將清除先前算出的答案。</p></section></div><footer>標準數獨 · 本機運算，題目不會傳送至伺服器</footer></main>
+<script>
+'use strict';
+const sample='530070000600195000098000060800060003400803001700020006060000280000419005000080079';
+function box(i){return Math.floor(i/27)*3+Math.floor((i%9)/3)}
+function solvePuzzle(input,limit=2){
+ const a=input.slice(), rows=Array(9).fill(0),cols=Array(9).fill(0),boxes=Array(9).fill(0);let count=0,first=null;
+ for(let i=0;i<81;i++){let d=a[i];if(!d)continue;let r=i/9|0,c=i%9,b=box(i),bit=1<<d;if((rows[r]|cols[c]|boxes[b])&bit)return {count:0,first:null,invalid:true};rows[r]|=bit;cols[c]|=bit;boxes[b]|=bit;}
+ const start=Date.now();let timedOut=false,nodes=0;
+ function search(){
+  if(count>=limit||timedOut)return;
+  if((++nodes&1023)===0&&Date.now()-start>3000){timedOut=true;return}
+  let j=-1,best=10,mask=0;
+  for(let i=0;i<81;i++){if(a[i])continue;let m=1022&~(rows[i/9|0]|cols[i%9]|boxes[box(i)]),n=0;for(let t=m;t;t&=t-1)n++;if(!n)return;if(n<best){best=n;j=i;mask=m;if(n===1)break}}
+  if(j<0){count++;if(!first)first=a.slice();return}
+  let r=j/9|0,c=j%9,b=box(j);
+  for(let t=mask;t&&count<limit&&!timedOut;t&=t-1){let bit=t&-t;a[j]=Math.log2(bit);rows[r]|=bit;cols[c]|=bit;boxes[b]|=bit;search();a[j]=0;rows[r]^=bit;cols[c]^=bit;boxes[b]^=bit;}
+ }
+ search();return {count,first,timedOut,invalid:false};
+}
+const grid=document.getElementById('grid'), statusBox=document.getElementById('status'),cells=[],givens=Array(81).fill(0);
+function status(s,k=''){statusBox.textContent=s;statusBox.dataset.kind=k}
+function paint(solution=null){cells.forEach((cell,i)=>{cell.value=givens[i]||solution?.[i]||'';cell.classList.toggle('answer',!givens[i]&&!!solution);cell.classList.remove('bad')})}
+function conflicts(){let bad=new Set();for(let i=0;i<81;i++)for(let j=i+1;j<81;j++)if(givens[i]&&givens[i]===givens[j]&&((i/9|0)===(j/9|0)||i%9===j%9||box(i)===box(j))){bad.add(i);bad.add(j)}return bad}
+for(let i=0;i<81;i++){let r=i/9|0,c=i%9,el=document.createElement('input');el.className='cell';if((Math.floor(r/3)+Math.floor(c/3))%2)el.classList.add('shade');if(c===2||c===5)el.classList.add('right');if(r===2||r===5)el.classList.add('bottom');if(c===8)el.classList.add('lastcol');if(r===8)el.classList.add('lastrow');el.type='text';el.inputMode='numeric';el.autocomplete='off';el.setAttribute('aria-label','第'+(r+1)+'列第'+(c+1)+'欄');el.addEventListener('focus',()=>el.select());el.addEventListener('input',()=>{let v=el.value.match(/[1-9]/g);givens[i]=v?Number(v[v.length-1]):0;paint();status('題目已更新。')});el.addEventListener('keydown',e=>{let j={ArrowUp:i-9,ArrowDown:i+9,ArrowLeft:i-1,ArrowRight:i+1}[e.key];if(j!==undefined&&j>=0&&j<81){e.preventDefault();cells[j].focus()}});cells.push(el);grid.append(el)}
+function run(show){paint();const bad=conflicts();if(bad.size){bad.forEach(i=>cells[i].classList.add('bad'));status('題目有重複數字，請修正紅底格子。','error');return}let result=solvePuzzle(givens);if(result.timedOut){status('搜尋逾時，無法確認解的數量。');return}if(!result.count){status('這個題目沒有解。','error');return}if(show)paint(result.first);status(result.count===1?'此題具有唯一解。':'此題至少有兩組解。'+(show?'目前顯示其中一組。':''),result.count===1?'ok':'')}
+document.getElementById('solve').onclick=()=>run(true);document.getElementById('check').onclick=()=>run(false);
+document.getElementById('sample').onclick=()=>{sample.split('').forEach((v,i)=>givens[i]=Number(v));paint();status('已載入範例題目。')};
+document.getElementById('reset').onclick=()=>{paint();status('已清除答案，保留原始題目。')};
+document.getElementById('clear').onclick=()=>{givens.fill(0);paint();status('已清空題目。')};
+</script></body></html>

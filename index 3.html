@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>數獨解題室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f4f8;color:#172638;font-family:system-ui,-apple-system,"Microsoft JhengHei",sans-serif}main{max-width:940px;margin:auto;padding:28px 16px}header{margin-bottom:24px}h1{margin:0;font-size:clamp(30px,5vw,44px);letter-spacing:.08em}p{line-height:1.65;color:#526579}header p{margin:6px 0}.layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:24px;align-items:start}.panel{background:white;border-radius:20px;padding:clamp(12px,3vw,25px);box-shadow:0 8px 32px #1934510c}.grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));grid-template-rows:repeat(9,minmax(0,1fr));border:3px solid #22354b;aspect-ratio:1;width:100%;overflow:hidden}.cell{min-width:0;width:100%;height:100%;border:0;border-right:1px solid #c0c9d3;border-bottom:1px solid #c0c9d3;text-align:center;font:600 clamp(18px,5vw,29px) system-ui;color:#17212b;background:#fff;padding:0;border-radius:0;outline-offset:-3px;appearance:none;-webkit-text-fill-color:currentColor}.cell.shade{background:#edf3f8}.cell.right{border-right:3px solid #22354b}.cell.bottom{border-bottom:3px solid #22354b}.cell.lastcol{border-right:0}.cell.lastrow{border-bottom:0}.cell.answer,.red{color:#c52232}.cell.manual,.blue{color:#2266cc}.cell.bad{background:#ffd7da}.cell:focus{outline:3px solid #2a83bf;background:#d9edff}.cell[readonly]{cursor:default}.legend{display:flex;gap:13px;flex-wrap:wrap;font-size:13px;margin:14px 0 0;color:#17212b}.difficulty{margin-bottom:16px;padding:13px;background:#f0f5fa;border-radius:12px}.difficulty label{display:block;font-weight:700;margin-bottom:8px}.difficulty select{width:100%;padding:10px 12px;border:1px solid #cbd6e2;border-radius:8px;color:#203348;background:white;font:600 16px system-ui}.difficulty small{display:block;color:#526579;margin-top:8px;line-height:1.5}.difficulty .new{width:100%;margin-top:10px}.difficulty select:focus-visible{outline:3px solid #5b9de2}h2{font-size:20px;margin:0 0 12px}.buttons{display:grid;gap:10px;grid-template-columns:1fr 1fr}button{border:1px solid #cbd6e2;background:#fff;color:#203348;padding:13px 10px;font-family:inherit;font-size:16px;font-weight:600;border-radius:10px;cursor:pointer}button.primary{background:#175b93;color:#fff;border-color:#175b93}button:disabled{opacity:.6;cursor:wait}button:hover{filter:brightness(.96)}button:focus-visible{outline:3px solid #5b9de2}.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.modes button[aria-pressed=true]{background:#175b93;color:white;border-color:#175b93}.modes button{font-size:15px;padding:10px}#status{margin:16px 0 0;background:#edf3f8;border-radius:10px;padding:12px;min-height:52px;line-height:1.6;font-size:15px}#status[data-kind="error"]{background:#ffe4e7;color:#92212e}#status[data-kind="ok"]{background:#e1f4ea;color:#175836}.note{font-size:14px}footer{font-size:12px;color:#60748b;text-align:center;margin:24px 0}@media(max-width:670px){main{padding:18px 12px}.layout{grid-template-columns:1fr;gap:14px}}
+</style>
+</head><body><main><header><h1>數獨解題室</h1><p>輸入題目、手動作答，或自動解題。</p></header>
+<div class="layout"><section class="panel" aria-label="數獨棋盤"><div class="modes" role="group" aria-label="輸入模式"><button id="editMode" aria-pressed="true">題目輸入</button><button id="playMode" aria-pressed="false">手動作答</button></div><div class="grid" id="grid"></div><div class="legend"><span>● 黑色：題目</span><span class="blue">● 藍色：手動作答</span><span class="red">● 紅色：自動解答</span></div></section>
+<section class="panel"><h2>解題工具</h2><div class="difficulty"><label for="difficulty">出題難度</label><select id="difficulty"><option value="0">簡單</option><option value="1" selected>中等</option><option value="2">困難</option><option value="3">專家</option><option value="4">大師</option></select><small id="difficultyHelp">需要隱性單一候選數（隱單）</small><button class="primary new" id="sample">隨機出題</button></div><div class="buttons"><button class="primary" id="solve">自動解題</button><button class="primary" id="verify">檢查作答</button><button id="check">驗證唯一解</button><button id="reset">清除答案</button><button id="clear">清空題目</button></div><div id="status" role="status" aria-live="polite">題目輸入模式：請輸入 1～9，空格留白。</div><p class="note">選擇難度後點選隨機出題，可取得新的唯一解題目，或自行輸入題目後切換至手動作答。檢查作答會確認目前答案是否可延伸成合法解。自動解題以原始題目為準。</p></section></div><footer>標準數獨 · V1.3 · 本機運算，題目不會傳送至伺服器</footer></main>
+<script>
+'use strict';
+let lastGenerated='';
+function box(i){return Math.floor(i/27)*3+Math.floor((i%9)/3)}
+function solvePuzzle(input,limit=2){
+ const a=input.slice(), rows=Array(9).fill(0),cols=Array(9).fill(0),boxes=Array(9).fill(0);let count=0,first=null;
+ for(let i=0;i<81;i++){let d=a[i];if(!d)continue;let r=i/9|0,c=i%9,b=box(i),bit=1<<d;if((rows[r]|cols[c]|boxes[b])&bit)return {count:0,first:null,invalid:true};rows[r]|=bit;cols[c]|=bit;boxes[b]|=bit;}
+ const start=Date.now();let timedOut=false,nodes=0;
+ function search(){
+  if(count>=limit||timedOut)return;
+  if((++nodes&1023)===0&&Date.now()-start>3000){timedOut=true;return}
+  let j=-1,best=10,mask=0;
+  for(let i=0;i<81;i++){if(a[i])continue;let m=1022&~(rows[i/9|0]|cols[i%9]|boxes[box(i)]),n=0;for(let t=m;t;t&=t-1)n++;if(!n)return;if(n<best){best=n;j=i;mask=m;if(n===1)break}}
+  if(j<0){count++;if(!first)first=a.slice();return}
+  let r=j/9|0,c=j%9,b=box(j);
+  for(let t=mask;t&&count<limit&&!timedOut;t&=t-1){let bit=t&-t;a[j]=Math.log2(bit);rows[r]|=bit;cols[c]|=bit;boxes[b]|=bit;search();a[j]=0;rows[r]^=bit;cols[c]^=bit;boxes[b]^=bit;}
+ }
+ search();return {count,first,timedOut,invalid:false};
+}
+// Fisher–Yates shuffle, using a fresh copy.
+function shuffled(values){const a=values.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function randomComplete(){
+ const groups=[0,1,2], digits=shuffled([1,2,3,4,5,6,7,8,9]);
+ const order=()=>shuffled(groups).flatMap(g=>shuffled(groups).map(i=>3*g+i));
+ const rows=order(),cols=order(),transpose=Math.random()<0.5;
+ return Array.from({length:81},(_,i)=>{const r=rows[transpose?i%9:Math.floor(i/9)],c=cols[transpose?Math.floor(i/9):i%9];return digits[(r*3+Math.floor(r/3)+c)%9]});
+}
+const ROWS=Array.from({length:9},(_,r)=>Array.from({length:9},(_,c)=>9*r+c));
+const COLS=Array.from({length:9},(_,c)=>Array.from({length:9},(_,r)=>9*r+c));
+const BOXES=Array.from({length:9},(_,b)=>Array.from({length:9},(_,i)=>Math.floor(b/3)*27+b%3*3+Math.floor(i/3)*9+i%3));
+const UNITS=[...ROWS,...COLS,...BOXES], PEERS=Array.from({length:81},(_,i)=>[...new Set([...ROWS[i/9|0],...COLS[i%9],...BOXES[box(i)]])].filter(j=>j!==i));
+const pop=m=>{let n=0;while(m){m&=m-1;n++}return n};
+const bitList=m=>{let out=[];while(m){let b=m&-m;out.push(b);m^=b}return out};
+function ratePuzzle(input){
+ const a=input.slice(), masks=a.map((v,i)=>v?0:1022&~PEERS[i].reduce((m,j)=>m|(a[j]?1<<a[j]:0),0));
+ let grade=0,steps=0;const techniques=new Set();
+ const mark=(level,name)=>{grade=Math.max(grade,level);techniques.add(name);steps++};
+ const place=(i,b)=>{a[i]=Math.log2(b);masks[i]=0;PEERS[i].forEach(j=>masks[j]&=~b)};
+ const remove=(cells,b)=>{let changed=false;for(const i of cells){if(masks[i]&b){masks[i]&=~b;changed=true}}return changed};
+ function hiddenSingle(){for(const u of UNITS)for(let b=2;b<=512;b*=2){const hits=u.filter(i=>masks[i]&b);if(hits.length===1){place(hits[0],b);return true}}return false}
+ function locked(){for(let k=0;k<9;k++)for(let b=2;b<=512;b*=2){let h=BOXES[k].filter(i=>masks[i]&b);if(h.length>=2){let r=h[0]/9|0,c=h[0]%9;if(h.every(i=>(i/9|0)===r)&&remove(ROWS[r].filter(i=>box(i)!==k),b))return true;if(h.every(i=>i%9===c)&&remove(COLS[c].filter(i=>box(i)!==k),b))return true}
+ for(const u of [ROWS[k],COLS[k]]){h=u.filter(i=>masks[i]&b);if(h.length>=2&&h.every(i=>box(i)===box(h[0]))&&remove(BOXES[box(h[0])].filter(i=>!u.includes(i)),b))return true}
+ }return false}
+ function nakedPair(){for(const u of UNITS){const q=u.filter(i=>pop(masks[i])===2);for(const i of q){const same=q.filter(j=>masks[j]===masks[i]);if(same.length===2&&remove(u.filter(j=>!same.includes(j)),masks[i]))return true}}return false}
+ function hiddenPair(){for(const u of UNITS){let pos=Array.from({length:9},(_,d)=>u.filter(i=>masks[i]&(2<<d)));for(let d=0;d<8;d++)if(pos[d].length===2)for(let e=d+1;e<9;e++)if(pos[e].length===2&&pos[d].every(i=>pos[e].includes(i))){const pair=(2<<d)|(2<<e);if(pos[d].some(i=>masks[i]&~pair)){pos[d].forEach(i=>masks[i]&=pair);return true}}}return false}
+ function triple(){for(const u of UNITS){let q=u.filter(i=>pop(masks[i])>=2&&pop(masks[i])<=3);for(let x=0;x<q.length-2;x++)for(let y=x+1;y<q.length-1;y++)for(let z=y+1;z<q.length;z++){let cells=[q[x],q[y],q[z]],b=cells.reduce((m,i)=>m|masks[i],0);if(pop(b)===3&&remove(u.filter(i=>!cells.includes(i)),b))return true}}return false}
+ function xwing(){for(let b=2;b<=512;b*=2)for(const [base,cross] of [[ROWS,COLS],[COLS,ROWS]]){const positions=base.map(u=>u.map((i,k)=>masks[i]&b?k:-1).filter(k=>k>=0));for(let x=0;x<8;x++)if(positions[x].length===2)for(let y=x+1;y<9;y++)if(positions[y].length===2&&positions[x].every((p,j)=>p===positions[y][j])){const exc=base[x].concat(base[y]);for(const p of positions[x])if(remove(cross[p].filter(i=>!exc.includes(i)),b))return true}}return false}
+ for(let loop=0;loop<1000;loop++){
+  if(a.every(Boolean))return {grade,steps,techniques:[...techniques],answer:a.slice()};
+  if(a.some((v,i)=>!v&&!masks[i]))return {grade:-1,steps,techniques:[...techniques]};
+  let i=masks.findIndex(m=>m&&!(m&(m-1)));if(i>=0){place(i,masks[i]);mark(0,'裸單');continue}
+  if(hiddenSingle()){mark(1,'隱單');continue}
+  if(locked()){mark(2,'區塊排除');continue}
+  if(nakedPair()){mark(2,'裸對');continue}
+  if(hiddenPair()){mark(3,'隱對');continue}
+  if(triple()){mark(3,'裸三數');continue}
+  if(xwing()){mark(3,'X-Wing');continue}
+  return {grade:4,steps,techniques:[...techniques,'進階技巧／搜尋']};
+ }
+ return {grade:4,steps,techniques:[...techniques,'進階技巧／搜尋']};
+}
+function makeRatedCandidate(target){
+ const a=randomComplete();let clues=81;
+ // Difficulty is checked after every successful deletion in a target range.
+ const upper=[44,39,35,32,30][target];
+ for(const i of shuffled(Array.from({length:81},(_,n)=>n))){
+  if(clues<=23)break;
+  const old=a[i];a[i]=0;
+  const result=solvePuzzle(a,2);
+  if(result.timedOut||result.count!==1){a[i]=old;continue}
+  clues--;
+  if(clues<=upper){const r=ratePuzzle(a);if(r.grade===target)return a.slice();}
+ }
+ return null;
+}
+
+const LEVELS=['簡單','中等','困難','專家','大師'];
+const LEVEL_HELP=['僅靠裸單即可完成','需要隱性單一候選數（隱單）','需要區塊排除或裸對','需要隱對、裸三數或 X-Wing 等技巧','超出內建邏輯分級技巧，需要更進階策略'];
+const PUZZLE_BANK=[["050800190007609500691345000802000050043780019916504278028106340000200060069403800","700540002004060130296000485603187954409000001070005020060001249805020763942306000","504023190000485062630700800063090008079050020050030971005062700006071485917048030","900475010601890050475002900102089475093500000507016893700601000200030047089004160","700850010000104706142006003697000241420600005800012009906538004308241907010900508","350001624246950800078640935815006403600030580000000762083100000700200358002000176","000396517050020600060715020008064000130207400046103780020039170817600030003871206","500008671340706200100520830834601500902030100006000400671290048083160952000483000","200000000693402150581306027000064702027803946069720800035047080046018093010500000","600010079097604021512097643051089730080003015700401098000906004070000182005028007","517068003648003075329150608000570000060039010000084320290715080070000032486002750","035000728960702005802040609720530100609200300004916080003090070207453960106820003"],["100004060090070805040006070013805002004060700600031000000000006060007500480090010","700056000413000080000000070060100900130079500000000030058004000002060043301927050","410270086680400020009600040030900000090065014056100700041002800070586400000004000","000046020000950400010700080056007093002309015900560000020810700000003000581000030","000207400406100709792050000500020940004015072000009580600300090049580100000000058","340051789000000605005000430000005096080002050500869307690087540000906208708000961","750100009046000007309007400401900085000061920090000001075000000000050004014020000","020750006083200700507036001200500630005008000830002004100000803004083012068900000","000430900100000007000275040000020000600147008714000052070094800800000030009000071","001070250230004000800000010708000640092450700054817000100389000903000074020001000","005006200000800005928000460000084020400102300050000009090218600000060004507400082","026500000540000860009086145060400700000008014000030000150700608680140009970060001"],["000000000000270000001000080070300004000500007600002930004000009087090500013060078","000024608000360097000000010050249000000070000924001000000730000600000002049002000","000416000004900005700050000000000000961270000002004906140000570006080000080000200","029400300580006029060000004010070008050000000070805600001200040000100290000080060","080000020706025000002000709000000600050006290010790040900000053800600002007308000","005000002200070000030008709057300000000002070002500003013200590800000016000601028","000800103603000050502100000190050000800040270005060010000000000200003507341000000","000070006107000004005300097000000000000508403400001650001005000002907000058402070","083000000000035000000004005700640030000100002026000190907000000060500010008790040","030008000900300080501260300060003000015002430007000900000010296100000003002730801","500300700003074002784205000070150003000040001250090000039000025000000390000000040","090006000000000790020000040400010009008000025000089000030002000000034012100007430"],["301002000000500009000000600000080045047309000820400000070030080100600070200040193","060000040003902108042800000000004000280000003000000751015000800008600030700400000","000000304342001000009020008000000000000705040006000201090010800000500630050006000","051020090200890000000001600000000040562009000079000206005060003000070010008205000","208060390905000406014000700702006000006095802009072600820001050000009000090200004","653049002002000800400012060800001206000200004020300070205608090900120600000400005","500370914000010820009000003005000060004195000003700501041900008950830006800000200","600034005030008000000600400002413080010000902087002000050000030001087200000001000","500300090400750020130004070008000000200000087009070000000000003000013904000609000","000063094010725600003004050940000003300010005200006000000007000008000002705000040","000300000000059000010000780060004005007000420002503000500016040601700000000000002","000000200040000806500006001600400500074009083002063000008014950000500000000000400"],["348000705002000040700080062000610000020435600080070053500000010009507800000001004","050000000809040507041702008508000200000027080407090003080000001004205000000170052","108006000600000005040008000420050006000030200036207010800000704000020000204000030","005230000000000002001740000406850320000000607000000008004005000102067500080002400","000080604007000010060000200080000070003000006500371000040900000050127060001060030","900000000000071009007000543280060000009008004050000000702843060000500290060029408","005000840300000000080200093003804002007600900650010078500300080008060009900400520","000405307090008000400000008506090020700801050001040000000700000102000003000000460","040000028001080300600007900008000700230095006000060000000500830500020000000009001","900000000020000400000780010000040008780060300300000090004800001000900003060500207","004239000000000080000000032000000160006485320009600000023001400607040003540390070","329001405000000100007050090000009750000306001090047030030070006002100800004260009"]];
+const generatedHistory=new Set();
+function transformPuzzle(key){
+ const a=key.split('').map(Number),groups=[0,1,2],digits=[0,...shuffled([1,2,3,4,5,6,7,8,9])];
+ const order=()=>shuffled(groups).flatMap(g=>shuffled(groups).map(i=>3*g+i));
+ const rows=order(),cols=order(),transpose=Math.random()<0.5;
+ return Array.from({length:81},(_,i)=>digits[a[9*rows[transpose?i%9:i/9|0]+cols[transpose?i/9|0:i%9]]]);
+}
+function generatePuzzle(target,previous=''){
+ const valid=a=>{if(!a)return false;const key=a.join('');if(key===previous||generatedHistory.has(key))return false;
+  const r=ratePuzzle(a);if(r.grade!==target)return false;
+  const unique=solvePuzzle(a,2);if(unique.timedOut||unique.count!==1)return false;
+  if(r.answer&&r.answer.join('')!==unique.first.join(''))return false;
+  return true
+ };
+ // Try fresh clue removal first. The validated seed bank provides a fast
+ // fallback: shuffle digit labels and geometry, then revalidate every result.
+ for(let i=0;i<6;i++){const a=makeRatedCandidate(target);if(valid(a))return a}
+ for(let i=0;i<64;i++){const bank=PUZZLE_BANK[target],a=transformPuzzle(bank[Math.floor(Math.random()*bank.length)]);if(valid(a))return a}
+ return null;
+}
+const grid=document.getElementById('grid'), statusBox=document.getElementById('status'),cells=[],givens=Array(81).fill(0),manual=Array(81).fill(0);let solution=null,mode='edit',currentGrade=null;
+function status(s,k=''){statusBox.textContent=s;statusBox.dataset.kind=k}
+function combined(){return givens.map((v,i)=>v||manual[i])}
+function paint(){cells.forEach((cell,i)=>{const g=givens[i],m=manual[i],a=solution?.[i];cell.value=g||(mode==='play'?(a||m):0)||'';cell.classList.toggle('manual',mode==='play'&&!g&&!!m&&(!a||a===m));cell.classList.toggle('answer',mode==='play'&&!g&&!!a&&a!==m);cell.classList.remove('bad');cell.readOnly=mode==='play'&&!!g});document.getElementById('editMode').setAttribute('aria-pressed',String(mode==='edit'));document.getElementById('playMode').setAttribute('aria-pressed',String(mode==='play'))}
+function conflicts(values){let bad=new Set();for(let i=0;i<81;i++)for(let j=i+1;j<81;j++)if(values[i]&&values[i]===values[j]&&((i/9|0)===(j/9|0)||i%9===j%9||box(i)===box(j))){bad.add(i);bad.add(j)}return bad}
+function setMode(next){mode=next;paint();status(mode==='edit'?'題目輸入模式：修改題目會清除舊答案。':'手動作答模式：黑色題目已鎖定，請填入藍色答案。')}
+for(let i=0;i<81;i++){let r=i/9|0,c=i%9,el=document.createElement('input');el.className='cell';if((Math.floor(r/3)+Math.floor(c/3))%2)el.classList.add('shade');if(c===2||c===5)el.classList.add('right');if(r===2||r===5)el.classList.add('bottom');if(c===8)el.classList.add('lastcol');if(r===8)el.classList.add('lastrow');el.type='text';el.inputMode='numeric';el.autocomplete='off';el.setAttribute('aria-label','第'+(r+1)+'列第'+(c+1)+'欄');el.addEventListener('focus',()=>el.select());el.addEventListener('input',()=>{let v=el.value.match(/[1-9]/g),d=v?Number(v[v.length-1]):0;if(mode==='edit'){if(d!==givens[i]){givens[i]=d;manual.fill(0);solution=null;currentGrade=null}status('題目已更新。')}else if(!givens[i]){manual[i]=d;solution=null;status('手動作答已更新。')}paint()});el.addEventListener('keydown',e=>{let j={ArrowUp:i-9,ArrowDown:i+9,ArrowLeft:i-1,ArrowRight:i+1}[e.key];if(j!==undefined&&j>=0&&j<81){e.preventDefault();cells[j].focus()}});cells.push(el);grid.append(el)}
+function run(show){if(show){mode='play';solution=null}paint();const bad=conflicts(givens);if(bad.size){bad.forEach(i=>cells[i].classList.add('bad'));status('原始題目有重複數字，請切換題目輸入模式修正。','error');return}let result=solvePuzzle(givens);if(result.timedOut){status('搜尋逾時，無法確認解的數量。');return}if(!result.count){status('這個題目沒有解。','error');return}let note='';if(show){const compatible=solvePuzzle(combined(),1);solution=compatible.first||result.first;let n=0;manual.forEach((v,i)=>{if(v&&v!==solution[i]){manual[i]=0;n++}});if(n)note=' 已將 '+n+' 格不相容的手動答案改為紅色解答。';paint()}status((result.count===1?'此題具有唯一解。':'此題至少有兩組解。'+(show?'目前顯示其中一組。':''))+note,result.count===1?'ok':'')}
+function verify(){mode='play';solution=null;paint();const a=combined(),bad=conflicts(a);if(bad.size){bad.forEach(i=>cells[i].classList.add('bad'));status('有重複數字，請檢查紅底格子。','error');return}const r=solvePuzzle(a,1);if(r.timedOut){status('搜尋逾時，無法確認。');return}if(!r.count){status('目前的題目或作答無法形成合法解，請再檢查。','error');return}status(a.every(Boolean)?'恭喜！你已完成正確的數獨答案。':'目前作答可形成合法解，請繼續。','ok')}
+document.getElementById('editMode').onclick=()=>setMode('edit');document.getElementById('playMode').onclick=()=>setMode('play');
+document.getElementById('solve').onclick=()=>run(true);document.getElementById('check').onclick=()=>run(false);document.getElementById('verify').onclick=verify;
+const difficulty=document.getElementById('difficulty'),difficultyHelp=document.getElementById('difficultyHelp');
+difficulty.onchange=()=>{difficultyHelp.textContent=LEVEL_HELP[Number(difficulty.value)]};
+document.getElementById('sample').onclick=()=>{
+ const button=document.getElementById('sample'),target=Number(difficulty.value);button.disabled=true;difficulty.disabled=true;
+ status('正在產生 '+LEVELS[target]+' 級新題目並驗證唯一解…');
+ setTimeout(()=>{try{
+  const fresh=generatePuzzle(target,lastGenerated||givens.join(''));
+  if(!fresh){status('暫時無法產生符合難度的新題目，請再試一次。','error');return}
+  lastGenerated=fresh.join('');generatedHistory.add(lastGenerated);currentGrade=target;fresh.forEach((v,i)=>givens[i]=v);
+  manual.fill(0);solution=null;setMode('play');
+  status(LEVELS[target]+'級新題目已產生！共 '+fresh.filter(Boolean).length+' 個提示數字，已驗證唯一解。','ok');
+ }catch(e){status('出題失敗，請再試一次。','error')}finally{button.disabled=false;difficulty.disabled=false}},20);
+};
+document.getElementById('reset').onclick=()=>{manual.fill(0);solution=null;paint();status('已清除手動與自動答案，保留原始題目。')};
+document.getElementById('clear').onclick=()=>{givens.fill(0);manual.fill(0);solution=null;currentGrade=null;setMode('edit');status('已清空題目。')};
+paint();
+</script></body></html>
